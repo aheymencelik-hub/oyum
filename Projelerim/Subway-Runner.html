@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subway Runner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #1a202c;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            outline: none; /* Focus outline kaldırıldı */
+        }
+        canvas {
+            background: linear-gradient(to bottom, #87CEEB 0%, #87CEEB 60%, #555 60%, #333 100%);
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            display: block;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            pointer-events: none;
+            z-index: 10;
+        }
+        #menu {
+            position: absolute;
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 2.5rem;
+            border-radius: 1.5rem;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            z-index: 20;
+            border: 2px solid #f6ad55;
+            min-width: 300px;
+        }
+        .hidden { display: none !important; }
+        button {
+            padding: 15px 30px;
+            font-size: 1.5rem;
+            cursor: pointer;
+            background: #f6ad55;
+            border: none;
+            border-radius: 10px;
+            color: #2d3748;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        button:hover { background: #ed8936; transform: scale(1.05); }
+        button:active { transform: scale(0.95); }
+    </style>
+</head>
+<body>
+
+<div id="game-container" tabindex="0">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui-layer">
+        <div>Skor: <span id="score">0</span></div>
+        <div>En Yüksek: <span id="highScore">0</span></div>
+    </div>
+
+    <div id="menu">
+        <h1 id="menu-title" class="text-4xl font-black mb-2 text-orange-400">SUBWAY RUNNER</h1>
+        <div class="space-y-2">
+            <p>Zıplamak için <b>ÜST OK (↑)</b> tuşuna bas!</p>
+            <p class="text-sm opacity-75">Veya ekrana dokun.</p>
+        </div>
+        <button id="startBtn">OYUNA BAŞLA</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const highScoreEl = document.getElementById('highScore');
+    const menu = document.getElementById('menu');
+    const menuTitle = document.getElementById('menu-title');
+    const startBtn = document.getElementById('startBtn');
+    const container = document.getElementById('game-container');
+
+    // Oyun Ayarları
+    let gameActive = false;
+    let score = 0;
+    let highScore = localStorage.getItem('subwayHighScore') || 0;
+    highScoreEl.innerText = highScore;
+
+    let gameSpeed = 6;
+    const gravity = 0.7;
+    const jumpPower = -16;
+    const groundHeight = 100;
+
+    const player = {
+        x: 80,
+        y: 0,
+        width: 40,
+        height: 60,
+        dy: 0,
+        jumped: false,
+        color: '#ff6b6b',
+        draw() {
+            // Gövde
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.roundRect(this.x, this.y, this.width, this.height, 8);
+            ctx.fill();
+            
+            // Kafa
+            ctx.fillStyle = '#ffe0bd';
+            ctx.beginPath();
+            ctx.roundRect(this.x + 5, this.y - 15, 30, 25, 5);
+            ctx.fill();
+            
+            // Gözler
+            ctx.fillStyle = '#000';
+            ctx.fillRect(this.x + 22, this.y - 8, 4, 4);
+        },
+        update() {
+            if (this.y + this.height < canvas.height - groundHeight) {
+                this.dy += gravity;
+            } else {
+                this.dy = 0;
+                this.y = canvas.height - groundHeight - this.height;
+                this.jumped = false;
+            }
+            this.y += this.dy;
+            this.draw();
+        },
+        jump() {
+            if (!this.jumped) {
+                this.dy = jumpPower;
+                this.jumped = true;
+            }
+        }
+    };
+
+    class Obstacle {
+        constructor() {
+            this.width = 40 + Math.random() * 30;
+            this.height = 50 + Math.random() * 50;
+            this.x = canvas.width;
+            this.y = canvas.height - groundHeight - this.height;
+            this.color = '#4a5568';
+        }
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.roundRect(this.x, this.y, this.width, this.height, 4);
+            ctx.fill();
+            
+            // Vagon çizgileri
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(this.x + 5, this.y + 5, this.width - 10, 10);
+        }
+        update() {
+            this.x -= gameSpeed;
+            this.draw();
+        }
+    }
+
+    let obstacles = [];
+    let spawnTimer = 0;
+
+    function resize() {
+        canvas.width = Math.min(window.innerWidth, 800);
+        canvas.height = 500;
+        player.y = canvas.height - groundHeight - player.height;
+    }
+
+    function spawnObstacle() {
+        if (spawnTimer <= 0) {
+            obstacles.push(new Obstacle());
+            // Hızlandıkça daha sık engel çıkar
+            spawnTimer = Math.max(40, (80 + Math.random() * 60) - (gameSpeed * 2));
+        }
+        spawnTimer--;
+    }
+
+    function checkCollision(p, o) {
+        // Hitbox'ı biraz daraltalım (daha adil olması için)
+        return (
+            p.x + 5 < o.x + o.width &&
+            p.x + p.width - 5 > o.x &&
+            p.y + 5 < o.y + o.height &&
+            p.y + p.height > o.y
+        );
+    }
+
+    function resetGame() {
+        score = 0;
+        gameSpeed = 6;
+        obstacles = [];
+        player.dy = 0;
+        player.y = canvas.height - groundHeight - player.height;
+        scoreEl.innerText = score;
+        gameActive = true;
+        menu.classList.add('hidden');
+        container.focus(); // Klavyeyi yakalamak için odakla
+    }
+
+    function gameOver() {
+        gameActive = false;
+        menu.classList.remove('hidden');
+        if (score > highScore) {
+            highScore = score;
+            localStorage.setItem('subwayHighScore', highScore);
+            highScoreEl.innerText = highScore;
+        }
+        menuTitle.innerText = "OYUN BİTTİ!";
+        startBtn.innerText = "YENİDEN BAŞLA";
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Yol (Zemin)
+        ctx.fillStyle = '#2d3748';
+        ctx.fillRect(0, canvas.height - groundHeight, canvas.width, groundHeight);
+        
+        // Raylar/Şeritler
+        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        ctx.setLineDash([30, 30]);
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height - groundHeight + 40);
+        ctx.lineTo(canvas.width, canvas.height - groundHeight + 40);
+        ctx.stroke();
+
+        if (gameActive) {
+            player.update();
+            spawnObstacle();
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].update();
+                
+                if (checkCollision(player, obstacles[i])) {
+                    gameOver();
+                }
+
+                if (obstacles[i].x + obstacles[i].width < 0) {
+                    obstacles.splice(i, 1);
+                    score++;
+                    scoreEl.innerText = score;
+                    if (score % 10 === 0) gameSpeed += 0.5;
+                }
+            }
+        } else {
+            player.draw(); // Oyun dururken karakteri göster
+        }
+
+        requestAnimationFrame(animate);
+    }
+
+    // Olay Dinleyicileri
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+            e.preventDefault();
+            if (gameActive) {
+                player.jump();
+            } else if (menu.classList.contains('hidden') === false) {
+                resetGame();
+            }
+        }
+    });
+
+    // Mobil/Tıklama Kontrolü
+    container.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (gameActive) player.jump();
+    });
+
+    startBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetGame();
+    });
+
+    window.addEventListener('resize', resize);
+    
+    // Başlat
+    resize();
+    animate();
+</script>
+
+</body>
+</html>

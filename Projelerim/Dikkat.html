@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hızlı Odak: Seviyeli Renk Avcısı</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        
+        body {
+            font-family: 'Plus+Jakarta+Sans', sans-serif;
+            background-color: #f8fafc;
+            touch-action: manipulation;
+        }
+
+        .game-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .game-card:active {
+            transform: scale(0.92);
+        }
+
+        .level-up-flash {
+            animation: flash 0.5s ease-out;
+        }
+
+        @keyframes flash {
+            0% { background-color: #fef08a; }
+            100% { background-color: #f8fafc; }
+        }
+
+        .progress-bar {
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4 transition-colors duration-300" id="body-bg">
+
+    <div id="game-container" class="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 text-center border-t-8 border-blue-500">
+        
+        <!-- Başlangıç Ekranı -->
+        <div id="start-screen">
+            <div class="mb-6">
+                <span class="bg-blue-100 text-blue-600 px-4 py-1 rounded-full text-sm font-bold uppercase">4. Sınıf Seviyesi</span>
+            </div>
+            <h1 class="text-4xl font-extrabold text-slate-800 mb-4">Hoş geldin Ahmet! 🚀</h1>
+            <p class="text-slate-600 mb-8 leading-relaxed">
+                Bu oyun senin <b>dikkat kaslarını</b> güçlendirecek. 30 saniyen var. Her 5 doğruda seviye atlarsın!
+            </p>
+            <button onclick="startGame()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-10 rounded-2xl text-xl shadow-lg transition-all transform hover:-translate-y-1">
+                Macerayı Başlat
+            </button>
+        </div>
+
+        <!-- Oyun Ekranı -->
+        <div id="play-screen" class="hidden">
+            <div class="flex justify-between items-center mb-6">
+                <div class="text-left">
+                    <p class="text-xs text-slate-400 font-bold uppercase">Seviye</p>
+                    <p id="level-display" class="text-2xl font-black text-blue-600">1</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-slate-400 font-bold uppercase">Süre</p>
+                    <p id="timer" class="text-2xl font-black text-red-500">30s</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-xs text-slate-400 font-bold uppercase">Puan</p>
+                    <p id="score" class="text-2xl font-black text-green-600">0</p>
+                </div>
+            </div>
+
+            <!-- Seviye İlerleme Çubuğu -->
+            <div class="w-full bg-slate-100 h-2 rounded-full mb-8 overflow-hidden">
+                <div id="level-progress" class="progress-bar bg-blue-500 h-full" style="width: 0%"></div>
+            </div>
+
+            <div class="mb-8 py-12 bg-slate-50 rounded-3xl border-2 border-slate-100 relative overflow-hidden">
+                <div id="target-word" class="text-5xl font-black uppercase tracking-tighter">
+                    YÜKLENİYOR...
+                </div>
+                <p class="text-xs text-slate-400 mt-4 font-bold tracking-widest uppercase italic">Yazı rengine odaklan!</p>
+            </div>
+
+            <div id="options-grid" class="grid grid-cols-2 gap-3">
+                <!-- Butonlar Dinamik Gelecek -->
+            </div>
+        </div>
+
+        <!-- Sonuç Ekranı -->
+        <div id="end-screen" class="hidden">
+            <div id="feedback-icon" class="text-6xl mb-4">🏆</div>
+            <h2 class="text-3xl font-extrabold text-slate-800 mb-2">Oturum Tamamlandı!</h2>
+            
+            <div class="grid grid-cols-2 gap-4 my-6">
+                <div class="bg-slate-50 p-4 rounded-2xl">
+                    <p class="text-xs text-slate-400 font-bold uppercase">Toplam Puan</p>
+                    <p id="final-score" class="text-3xl font-black text-blue-600">0</p>
+                </div>
+                <div class="bg-slate-50 p-4 rounded-2xl">
+                    <p class="text-xs text-slate-400 font-bold uppercase">Ulaşılan Seviye</p>
+                    <p id="final-level" class="text-3xl font-black text-purple-600">1</p>
+                </div>
+            </div>
+
+            <div class="bg-blue-50 p-6 rounded-2xl mb-8 text-left border-l-4 border-blue-500">
+                <p class="text-blue-800 font-bold mb-1 italic">Ahmet için Tavsiye:</p>
+                <p id="ai-feedback" class="text-blue-700 text-sm leading-relaxed font-medium">
+                    Geri bildirim hazırlanıyor...
+                </p>
+            </div>
+
+            <button onclick="startGame()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-4 px-10 rounded-2xl text-xl shadow-lg transition-all">
+                Tekrar Odaklan 🔄
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const allColors = [
+            { name: 'KIRMIZI', hex: '#ef4444' },
+            { name: 'MAVİ', hex: '#3b82f6' },
+            { name: 'YEŞİL', hex: '#22c55e' },
+            { name: 'SARI', hex: '#eab308' },
+            { name: 'MOR', hex: '#a855f7' },
+            { name: 'TURUNCU', hex: '#f97316' },
+            { name: 'PEMBE', hex: '#ec4899' },
+            { name: 'SİYAH', hex: '#0f172a' }
+        ];
+
+        let score = 0;
+        let timeLeft = 30;
+        let level = 1;
+        let correctInLevel = 0;
+        let timerId = null;
+        let currentCorrectHex = "";
+        let totalAttempts = 0;
+        let correctAttempts = 0;
+
+        const startScreen = document.getElementById('start-screen');
+        const playScreen = document.getElementById('play-screen');
+        const endScreen = document.getElementById('end-screen');
+        const targetWordDisplay = document.getElementById('target-word');
+        const optionsGrid = document.getElementById('options-grid');
+        const scoreDisplay = document.getElementById('score');
+        const timerDisplay = document.getElementById('timer');
+        const levelDisplay = document.getElementById('level-display');
+        const levelProgress = document.getElementById('level-progress');
+        const bodyBg = document.getElementById('body-bg');
+
+        function startGame() {
+            score = 0;
+            timeLeft = 30;
+            level = 1;
+            correctInLevel = 0;
+            totalAttempts = 0;
+            correctAttempts = 0;
+            
+            updateUI();
+            
+            startScreen.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            playScreen.classList.remove('hidden');
+
+            nextRound();
+            
+            if(timerId) clearInterval(timerId);
+            timerId = setInterval(() => {
+                timeLeft--;
+                timerDisplay.innerText = timeLeft + "s";
+                if (timeLeft <= 0) endGame();
+            }, 1000);
+        }
+
+        function updateUI() {
+            scoreDisplay.innerText = score;
+            levelDisplay.innerText = level;
+            levelProgress.style.width = (correctInLevel * 20) + "%";
+        }
+
+        function nextRound() {
+            // Seviyeye göre renk havuzu (Minimum 4, Maksimum 8)
+            const poolSize = Math.min(4 + (level - 1), allColors.length);
+            const activeColors = allColors.slice(0, poolSize);
+
+            const wordIndex = Math.floor(Math.random() * activeColors.length);
+            const colorIndex = Math.floor(Math.random() * activeColors.length);
+            
+            const targetWord = activeColors[wordIndex].name;
+            currentCorrectHex = activeColors[colorIndex].hex;
+
+            targetWordDisplay.innerText = targetWord;
+            targetWordDisplay.style.color = currentCorrectHex;
+
+            optionsGrid.innerHTML = '';
+            const shuffled = [...activeColors].sort(() => Math.random() - 0.5);
+
+            shuffled.forEach(color => {
+                const btn = document.createElement('button');
+                btn.className = 'game-card h-16 rounded-xl shadow-sm border-2 border-slate-100';
+                btn.style.backgroundColor = color.hex;
+                btn.onclick = () => checkAnswer(color.hex);
+                optionsGrid.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(selectedHex) {
+            totalAttempts++;
+            if (selectedHex === currentCorrectHex) {
+                score += (10 * level);
+                correctAttempts++;
+                correctInLevel++;
+                
+                if (correctInLevel >= 5) {
+                    levelUp();
+                }
+                
+                playScreen.style.backgroundColor = '#f0fdf4';
+                setTimeout(() => playScreen.style.backgroundColor = 'transparent', 200);
+            } else {
+                score = Math.max(0, score - 5);
+                correctInLevel = Math.max(0, correctInLevel - 1);
+                playScreen.style.backgroundColor = '#fef2f2';
+                setTimeout(() => playScreen.style.backgroundColor = 'transparent', 200);
+            }
+            updateUI();
+            nextRound();
+        }
+
+        function levelUp() {
+            level++;
+            correctInLevel = 0;
+            bodyBg.classList.add('level-up-flash');
+            setTimeout(() => bodyBg.classList.remove('level-up-flash'), 500);
+        }
+
+        function generateFeedback() {
+            const accuracy = (correctAttempts / totalAttempts) * 100 || 0;
+            let msg = "";
+            let icon = "🏆";
+
+            if (accuracy > 90 && score > 100) {
+                msg = "Harikasın Ahmet! Hem çok hızlısın hem de dikkatin çok keskin. Bir sonraki sefer daha yüksek seviyeleri hedefleyebilirsin!";
+                icon = "🌟";
+            } else if (accuracy > 70) {
+                msg = "Çok iyi gidiyorsun! Hızın güzel ama bazen kelimenin kendisine kanıyorsun. Biraz daha sakin kalıp sadece rengi görmeye çalış.";
+                icon = "💪";
+            } else if (totalAttempts > 5) {
+                msg = "Pes etmek yok! Acele etmeden doğruyu bulmaya çalış. Unutma, doğru yapmak hızlı yapmaktan daha çok puan kazandırır.";
+                icon = "🎯";
+            } else {
+                msg = "Henüz yeni başladık! Her gün 5 dakika oynayarak beynini bu dikkat oyununa alıştırabilirsin.";
+                icon = "🌱";
+            }
+
+            document.getElementById('ai-feedback').innerText = msg;
+            document.getElementById('feedback-icon').innerText = icon;
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('final-level').innerText = level;
+        }
+
+        function endGame() {
+            clearInterval(timerId);
+            playScreen.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+            generateFeedback();
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kedi Koşucu (Cat Runner)</title>
+    <style>
+        :root {
+            --bg-color: #f7f7f7;
+            --ground-color: #555;
+            --text-color: #333;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: var(--bg-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            height: 200px;
+            border-bottom: 2px solid var(--ground-color);
+            background-color: white;
+            overflow: hidden;
+        }
+
+        #cat {
+            position: absolute;
+            bottom: 0;
+            left: 50px;
+            width: 50px;
+            height: 50px;
+            font-size: 40px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .obstacle {
+            position: absolute;
+            bottom: 0;
+            right: -50px;
+            width: 40px;
+            height: 40px;
+            font-size: 30px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #score {
+            position: absolute;
+            top: 10px;
+            right: 20px;
+            font-size: 20px;
+            color: var(--text-color);
+            font-weight: bold;
+        }
+
+        #message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            display: none;
+            z-index: 100;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin-top: 10px;
+        }
+
+        .jump-animation {
+            animation: jump 0.5s ease-out;
+        }
+
+        @keyframes jump {
+            0% { bottom: 0; }
+            50% { bottom: 100px; }
+            100% { bottom: 0; }
+        }
+
+        /* Bulutlar için dekorasyon */
+        .cloud {
+            position: absolute;
+            color: #ddd;
+            font-size: 24px;
+            top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="score">Puan: 0</div>
+        <div id="cat">🐱</div>
+        
+        <div id="message">
+            <h1 id="status-text">OYUN BİTTİ!</h1>
+            <p id="final-score"></p>
+            <button onclick="resetGame()">Tekrar Oyna</button>
+        </div>
+    </div>
+
+    <script>
+        const cat = document.getElementById('cat');
+        const container = document.getElementById('game-container');
+        const scoreElement = document.getElementById('score');
+        const message = document.getElementById('message');
+        const statusText = document.getElementById('status-text');
+        const finalScoreText = document.getElementById('final-score');
+
+        let isJumping = false;
+        let isGameOver = false;
+        let score = 0;
+        let gameSpeed = 5;
+        let obstacles = [];
+        let scoreInterval;
+        let gameLoopReq;
+
+        // Başlatma mesajı
+        window.onload = () => {
+            statusText.innerText = "KEDİ KOŞUCU";
+            finalScoreText.innerText = "Zıplamak için Boşluk tuşuna bas veya ekrana dokun!";
+            message.style.display = "block";
+            isGameOver = true;
+        };
+
+        function jump() {
+            if (isJumping || isGameOver) return;
+            isJumping = true;
+            cat.classList.add('jump-animation');
+            setTimeout(() => {
+                cat.classList.remove('jump-animation');
+                isJumping = false;
+            }, 500);
+        }
+
+        // Kontroller
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                if (isGameOver && message.style.display === "block") {
+                    resetGame();
+                } else {
+                    jump();
+                }
+            }
+        });
+
+        container.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (isGameOver && message.style.display === "block") {
+                resetGame();
+            } else {
+                jump();
+            }
+        });
+
+        function createObstacle() {
+            if (isGameOver) return;
+            
+            const obstacle = document.createElement('div');
+            obstacle.classList.add('obstacle');
+            
+            // Rastgele engel seçimi
+            const types = ['🐶', '📦', '🌵', '🔥'];
+            obstacle.innerText = types[Math.floor(Math.random() * types.length)];
+            
+            obstacle.style.right = '-50px';
+            container.appendChild(obstacle);
+            obstacles.push(obstacle);
+
+            // Rastgele sürede bir sonraki engeli oluştur
+            const nextTime = Math.random() * (2000 - 800) + 800; 
+            setTimeout(createObstacle, nextTime / (gameSpeed / 5));
+        }
+
+        function update() {
+            if (isGameOver) return;
+
+            obstacles.forEach((obs, index) => {
+                let right = parseInt(obs.style.right);
+                right += gameSpeed;
+                obs.style.right = right + 'px';
+
+                // Çarpışma Testi
+                const catRect = cat.getBoundingClientRect();
+                const obsRect = obs.getBoundingClientRect();
+
+                if (
+                    catRect.right > obsRect.left + 10 &&
+                    catRect.left < obsRect.right - 10 &&
+                    catRect.bottom > obsRect.top + 10
+                ) {
+                    gameOver();
+                }
+
+                // Ekrandan çıkan engelleri temizle
+                if (right > container.offsetWidth + 50) {
+                    obs.remove();
+                    obstacles.splice(index, 1);
+                }
+            });
+
+            // Hızlanma
+            gameSpeed += 0.001;
+
+            gameLoopReq = requestAnimationFrame(update);
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            cancelAnimationFrame(gameLoopReq);
+            clearInterval(scoreInterval);
+            
+            statusText.innerText = "EYVAH! YAKALANDIN!";
+            finalScoreText.innerText = "Toplam Puan: " + Math.floor(score);
+            message.style.display = "block";
+        }
+
+        function resetGame() {
+            // Temizlik
+            obstacles.forEach(obs => obs.remove());
+            obstacles = [];
+            score = 0;
+            gameSpeed = 5;
+            isGameOver = false;
+            message.style.display = "none";
+            scoreElement.innerText = "Puan: 0";
+
+            // Başlat
+            createObstacle();
+            update();
+            scoreInterval = setInterval(() => {
+                if (!isGameOver) {
+                    score += 1;
+                    scoreElement.innerText = "Puan: " + Math.floor(score);
+                }
+            }, 100);
+        }
+
+        // Dekoratif bulutlar
+        function createCloud() {
+            const cloud = document.createElement('div');
+            cloud.className = 'cloud';
+            cloud.innerText = '☁️';
+            cloud.style.top = Math.random() * 80 + 'px';
+            cloud.style.left = '800px';
+            container.appendChild(cloud);
+            
+            let pos = 800;
+            const moveCloud = setInterval(() => {
+                if (isGameOver) return;
+                pos -= 1;
+                cloud.style.left = pos + 'px';
+                if (pos < -50) {
+                    clearInterval(moveCloud);
+                    cloud.remove();
+                }
+            }, 30);
+            
+            setTimeout(createCloud, Math.random() * 5000 + 3000);
+        }
+        createCloud();
+
+    </script>
+</body>
+</html>
